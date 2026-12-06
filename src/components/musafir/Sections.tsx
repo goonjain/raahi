@@ -25,6 +25,7 @@ import {
 } from "@/lib/crowd-service";
 import { observationsRepository, type CrowdReportRecord } from "@/lib/observations-repository";
 import PlannerWizard from "./PlannerWizard";
+import { ClockTimePicker, formatForecastHour } from "./ClockTimePicker";
 
 export type Report = {
   id: string | number;
@@ -441,7 +442,7 @@ export function Forecast({ observations = [] }: { observations?: VerifiedObserva
     observations,
   });
 
-  const fmt = (h: number) => `${((h + 11) % 12) + 1}:00 ${h < 12 ? "AM" : "PM"}`;
+  const fmt = formatForecastHour;
   const hours = Array.from({ length: 13 }, (_, i) => i + 7);
 
   return (
@@ -471,17 +472,12 @@ export function Forecast({ observations = [] }: { observations?: VerifiedObserva
             </button>
           ))}
         </div>
-        <label className="block text-sm">
-          Time: <b>{fmt(f.hour)}</b>
-          <input
-            type="range"
-            min={7}
-            max={19}
-            value={f.hour}
-            onChange={(e) => setF({ ...f, hour: +e.target.value })}
-            className="w-full accent-[var(--primary)]"
-          />
-        </label>
+        <ClockTimePicker
+          hour={f.hour}
+          onChange={(hour) => setF({ ...f, hour })}
+          minHour={7}
+          maxHour={19}
+        />
         <div className="flex flex-wrap gap-2 text-sm">
           <button
             onClick={() => setF({ ...f, festival: !f.festival })}
