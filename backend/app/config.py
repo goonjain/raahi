@@ -10,12 +10,15 @@ def _parse_cors_origins() -> list[str]:
     if raw:
         return [o.strip().rstrip("/") for o in raw.split(",") if o.strip() and o.strip() != "*"]
     return [
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:4173",
         "http://127.0.0.1:4173",
+        "https://musafir-ecru.vercel.app",
         "https://musafir-seven-xi.vercel.app",
         "https://raahi-seven-xi.vercel.app",
     ]

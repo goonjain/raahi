@@ -191,10 +191,23 @@ def verify_csrf_origin(request: Request) -> None:
         )
 
 
+def extract_bearer_token(request: Request) -> Optional[str]:
+    auth_header = request.headers.get("authorization") or ""
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+        return token or None
+    return None
+
+
 def get_optional_current_user(
     request: Request,
     db: Session = Depends(get_db),
 ) -> Optional[User]:
+    bearer_token = extract_bearer_token(request)
+    if bearer_token:
+        user = get_session_user(db, bearer_token)
+        if user:
+            return user
     raw_token = request.cookies.get(settings.SESSION_COOKIE_NAME)
     return get_session_user(db, raw_token)
 

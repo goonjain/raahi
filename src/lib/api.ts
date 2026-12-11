@@ -24,6 +24,30 @@ function resolveApiBase(): string {
 export const API_BASE = resolveApiBase();
 export const BACKEND_ORIGIN = API_BASE ? API_BASE.replace(/\/api\/?$/, "") : "";
 
+const SESSION_TOKEN_KEY = "raahi_session_token";
+
+export function getSessionToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(SESSION_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (token) {
+      localStorage.setItem(SESSION_TOKEN_KEY, token);
+    } else {
+      localStorage.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 export function getUserId(): string {
   if (typeof window === "undefined") return "guest";
   let uid = localStorage.getItem("musafir_user_id");
@@ -59,8 +83,10 @@ async function apiRequest<T>(endpoint: string, options?: RequestInit): Promise<A
       status: 0,
     };
   }
+  const token = getSessionToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options?.headers as Record<string, string> || {}),
   };
 
@@ -391,29 +417,43 @@ export const api = {
     });
   },
 
-  /* ---------------- Authentication (HttpOnly Session Cookies) ---------------- */
+  /* ---------------- Authentication (HttpOnly Session Cookies + Bearer Fallback) ---------------- */
   async signup(payload: { name: string; email: string; password: string }) {
-    return apiRequest<{ user: AuthUser }>("/auth/signup", {
+    const res = await apiRequest<{ user: AuthUser; token?: string }>("/auth/signup", {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    if (res.data?.token) {
+      setSessionToken(res.data.token);
+    }
+    return res;
   },
 
   async login(payload: { email: string; password: string }) {
-    return apiRequest<{ user: AuthUser }>("/auth/login", {
+    const res = await apiRequest<{ user: AuthUser; token?: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    if (res.data?.token) {
+      setSessionToken(res.data.token);
+    }
+    return res;
   },
 
   async logout() {
-    return apiRequest<{ success: boolean }>("/auth/logout", {
+    const res = await apiRequest<{ success: boolean }>("/auth/logout", {
       method: "POST",
     });
+    setSessionToken(null);
+    return res;
   },
 
   async getMe() {
-    return apiRequest<{ user: AuthUser }>("/auth/me");
+    const res = await apiRequest<{ user: AuthUser }>("/auth/me");
+    if (res.status === 401) {
+      setSessionToken(null);
+    }
+    return res;
   },
 
   /* ---------------- Admin Moderation (Requires Server-Verified Admin Session) ---------------- */

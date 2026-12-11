@@ -9,6 +9,7 @@ from backend.app.schemas import AuthLoginRequest, AuthSignupRequest, AuthUserRes
 from backend.app.services.auth import (
     clear_session_cookie,
     create_user_session,
+    extract_bearer_token,
     get_optional_current_user,
     hash_password,
     normalize_email,
@@ -74,7 +75,7 @@ def signup(
     raw_token, _ = create_user_session(db, user)
     set_session_cookie(response, raw_token)
 
-    return {"user": _to_user_response(user)}
+    return {"user": _to_user_response(user), "token": raw_token}
 
 
 @router.post("/login")
@@ -97,7 +98,7 @@ def login(
     raw_token, _ = create_user_session(db, user)
     set_session_cookie(response, raw_token)
 
-    return {"user": _to_user_response(user)}
+    return {"user": _to_user_response(user), "token": raw_token}
 
 
 @router.post("/logout")
@@ -109,6 +110,9 @@ def logout(
     verify_csrf_origin(request)
     raw_token = request.cookies.get(settings.SESSION_COOKIE_NAME)
     revoke_session_by_token(db, raw_token)
+    bearer_token = extract_bearer_token(request)
+    if bearer_token and bearer_token != raw_token:
+        revoke_session_by_token(db, bearer_token)
     clear_session_cookie(response)
     return {"success": True}
 
