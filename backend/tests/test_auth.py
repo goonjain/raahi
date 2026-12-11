@@ -224,3 +224,63 @@ def test_tourist_cannot_access_admin_and_admin_can_moderate():
     assert admin.patch(f"/api/admin/comments/{comment_id}", json={"status": "approved"}).status_code == 200
     assert admin.delete(f"/api/admin/comments/{comment_id}").status_code == 200
 
+
+def test_env_admin_bootstrap_creates_and_promotes_admin(monkeypatch):
+    from backend.app.config import settings
+    from backend.app.main import bootstrap_admin_from_env
+
+    # No-op when unset
+    monkeypatch.setattr(settings, "ADMIN_EMAIL", None)
+    monkeypatch.setattr(settings, "ADMIN_PASSWORD", None)
+    db = TestingSessionLocal()
+    try:
+        assert bootstrap_admin_from_env(db_session=db) is None
+    finally:
+        db.close()
+
+    # Creates admin when configured
+    monkeypatch.setattr(settings, "ADMIN_EMAIL", "DotAdmin@Example.com")
+    monkeypatch.setattr(settings, "ADMIN_PASSWORD", "AdminPass123")
+    monkeypatch.setattr(settings, "ADMIN_NAME", "Jaipur Admin")
+    db = TestingSessionLocal()
+    try:
+        user = bootstrap_admin_from_env(db_session=db)
+        assert user is not None
+        assert user.email == "dotadmin@example.com"
+        assert user.role == "admin"
+        assert user.username == "Jaipur Admin"
+    finally:
+        db.close()
+
+    client = TestClient(app)
+    res = client.post(
+        "/api/auth/login",
+        json={"email": "dotadmin@example.com", "password": "AdminPass123"},
+    )
+    assert res.status_code == 200
+    assert res.json()["user"]["role"] == "admin"
+
+    # Promotes an existing tourist account and updates password
+    client.post(
+        "/api/auth/signup",
+        json={"name": "Tourist User", "email": "promote@example.com", "password": "UserPass123"},
+    )
+    monkeypatch.setattr(settings, "ADMIN_EMAIL", "promote@example.com")
+    monkeypatch.setattr(settings, "ADMIN_PASSWORD", "PromotedPass123")
+    monkeypatch.setattr(settings, "ADMIN_NAME", "Promoted Admin")
+    db = TestingSessionLocal()
+    try:
+        promoted = bootstrap_admin_from_env(db_session=db)
+        assert promoted is not None
+        assert promoted.role == "admin"
+    finally:
+        db.close()
+
+    res2 = TestClient(app).post(
+        "/api/auth/login",
+        json={"email": "promote@example.com", "password": "PromotedPass123"},
+    )
+    assert res2.status_code == 200
+    assert res2.json()["user"]["role"] == "admin"
+
+

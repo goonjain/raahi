@@ -2,40 +2,17 @@
 import argparse
 import getpass
 import sys
-import uuid
 
 from backend.app.database import Base, SessionLocal, engine
 from backend.app.models import User
-from backend.app.services.auth import hash_password, normalize_email, validate_email_format, validate_password_strength
+from backend.app.services.auth import ensure_admin_account, normalize_email
 
 
 def provision_admin(email: str, name: str, password: str) -> User:
     Base.metadata.create_all(bind=engine)
-    norm_email = validate_email_format(email)
-    validate_password_strength(password)
-
     db = SessionLocal()
     try:
-        user = db.query(User).filter(User.email == norm_email).first()
-        if user:
-            user.role = "admin"
-            user.username = name.strip() or user.username
-            user.password_hash = hash_password(password)
-            db.commit()
-            db.refresh(user)
-            return user
-
-        user = User(
-            id=f"adm_{uuid.uuid4().hex[:12]}",
-            username=name.strip() or "Raahi Admin",
-            email=norm_email,
-            password_hash=hash_password(password),
-            role="admin",
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-        return user
+        return ensure_admin_account(db, email=email, name=name, password=password)
     finally:
         db.close()
 

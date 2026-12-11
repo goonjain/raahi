@@ -235,3 +235,44 @@ def require_admin(
         )
     return user
 
+
+def ensure_admin_account(
+    db: Session,
+    email: str,
+    name: str,
+    password: str,
+) -> User:
+    """Create or promote an administrator account with a validated password."""
+    norm_email = validate_email_format(email)
+    validate_password_strength(password)
+    clean_name = name.strip()
+
+    user = db.query(User).filter(User.email == norm_email).first()
+    if user:
+        needs_update = False
+        if user.role != "admin":
+            user.role = "admin"
+            needs_update = True
+        if clean_name and user.username != clean_name:
+            user.username = clean_name
+            needs_update = True
+        if not verify_password(password, user.password_hash):
+            user.password_hash = hash_password(password)
+            needs_update = True
+        if needs_update:
+            db.commit()
+            db.refresh(user)
+        return user
+
+    user = User(
+        id=f"adm_{uuid.uuid4().hex[:12]}",
+        username=clean_name or "Raahi Admin",
+        email=norm_email,
+        password_hash=hash_password(password),
+        role="admin",
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+

@@ -26,6 +26,9 @@ def _parse_cors_origins() -> list[str]:
 class Settings(BaseModel):
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./musafir.db")
     ADMIN_SECRET_KEY: str = os.getenv("ADMIN_SECRET_KEY", "musafir_jaipur_admin_key_2026")
+    ADMIN_EMAIL: Optional[str] = os.getenv("ADMIN_EMAIL", "").strip() or None
+    ADMIN_PASSWORD: Optional[str] = os.getenv("ADMIN_PASSWORD", "") or None
+    ADMIN_NAME: str = os.getenv("ADMIN_NAME", "Raahi Admin").strip() or "Raahi Admin"
     CORS_ORIGINS: list[str] = _parse_cors_origins()
     # Session & Cookie configuration
     SESSION_COOKIE_NAME: str = os.getenv("SESSION_COOKIE_NAME", "raahi_session")

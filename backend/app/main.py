@@ -1,5 +1,7 @@
+import logging
 import os
-from fastapi import FastAPI
+from typing import Optional
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
@@ -8,8 +10,11 @@ from backend.app.config import settings
 from backend.app.database import engine, Base, SessionLocal
 from backend.app.models import Destination, User
 from backend.app.routers import auth, community, rewards, gems, admin, legacy_compat, social, knowledge, itinerary_food, itinerary_ai
+from backend.app.services.auth import ensure_admin_account
 
 from backend.app.data.canonical_destinations import CANONICAL_DESTINATIONS
+
+logger = logging.getLogger(__name__)
 
 # CANONICAL_DESTINATIONS imported from data module
 
@@ -37,6 +42,32 @@ def seed_destinations():
     finally:
         db.close()
 
+def bootstrap_admin_from_env(db_session=None) -> Optional[User]:
+    """Provision or promote an admin account when ADMIN_EMAIL and ADMIN_PASSWORD are set."""
+    if not settings.ADMIN_EMAIL or not settings.ADMIN_PASSWORD:
+        return None
+    owns_session = db_session is None
+    db = db_session or SessionLocal()
+    try:
+        user = ensure_admin_account(
+            db,
+            email=settings.ADMIN_EMAIL,
+            name=settings.ADMIN_NAME,
+            password=settings.ADMIN_PASSWORD,
+        )
+        logger.info("Verified admin bootstrap account: email=%s", user.email)
+        return user
+    except HTTPException as exc:
+        logger.warning("Skipping ADMIN_EMAIL bootstrap: %s", exc.detail)
+        return None
+    except Exception:
+        logger.exception("Failed to bootstrap admin account from environment variables.")
+        return None
+    finally:
+        if owns_session:
+            db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if os.getenv("TESTING") != "1" and not getattr(app.state, "testing", False):
@@ -51,6 +82,8 @@ async def lifespan(app: FastAPI):
             pass
         # Seed destination foundation
         seed_destinations()
+        # Optional env-configured administrator bootstrap (for hosted deployments)
+        bootstrap_admin_from_env()
     yield
 
 app = FastAPI(
